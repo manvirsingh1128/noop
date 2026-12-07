@@ -29,6 +29,10 @@ jobs:
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          # Public repository: keep account identifiers out of the build logs.
+          [ -n "$TEAM" ] && echo "::add-mask::$TEAM"
+          [ -n "$ISSUER" ] && echo "::add-mask::$ISSUER"
+          [ -n "$KEY_ID" ] && echo "::add-mask::$KEY_ID"
           missing=""
           [ -n "$TEAM" ]   || missing="$missing APPLE_TEAM_ID(variable)"
           [ -n "$PREFIX" ] || missing="$missing BUNDLE_ID_PREFIX(variable)"
