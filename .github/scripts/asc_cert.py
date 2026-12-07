@@ -131,7 +131,14 @@ def entitlements(profile_plist: str, wanted_path: str, out_path: str) -> None:
     wanted = plistlib.load(open(wanted_path, "rb"))
     out = {k: granted[k] for k in IDENTITY_KEYS if k in granted}
     for key, value in wanted.items():
-        if key in granted:
+        if key in granted and isinstance(value, list) and value and isinstance(granted[key], list) \
+                and "*" not in granted[key]:
+            kept = [v for v in value if v in granted[key]]
+            if kept:
+                out[key] = kept
+            else:
+                print(f"  dropping {key}: values not granted by the profile")
+        elif key in granted:
             out[key] = value
         else:
             print(f"  dropping {key}: not granted by the profile")
