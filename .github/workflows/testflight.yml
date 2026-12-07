@@ -94,18 +94,24 @@ jobs:
           # TestFlight needs a build number that only ever goes up.
           BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))
           echo "Build number: $BUILD_NUMBER"
+          # The archive is only ad-hoc signed ("-", entitlements embedded, no certificate on this
+          # throwaway machine). The real App Store signature is applied at export time by Apple's
+          # cloud-managed distribution certificate, so no per-machine development certificates pile up.
           xcodebuild archive -quiet \
             -project Strand.xcodeproj \
             -scheme NOOPiOS \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/NOOP.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PROVISIONING_PROFILE="" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | tail -n 200
+          echo "Entitlements embedded in the archived app:"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/NOOP.xcarchive/Products/Applications/NOOP.app" 2>/dev/null \
+            | plutil -p - 2>/dev/null | grep -E 'healthkit|application-groups|=>' | sed 's/group\.[^"]*/group.<redacted>/' || true
 
       - name: Upload to TestFlight
         env:
