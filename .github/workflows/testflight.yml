@@ -111,6 +111,16 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           rm -f "$S/key.pem" "$S/sign.p12"
           echo "Signing identities available: $(security find-identity -v -p codesigning "$KC" | grep -c 'Apple Distribution' || true)"
+          # App Store profiles for every bundle in the app, tied to the temporary certificate.
+          P="${{ vars.BUNDLE_ID_PREFIX }}"
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py profiles "$(cat "$S/cert_id.txt")" "$S" "$GITHUB_RUN_ID"             "$P.noop:healthkit" "$P.noop.widgets" "$P.noop.watch:healthkit" "$P.noop.watch.complications"
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"
+            for f in "$S"/*.mobileprovision; do
+              U="$(security cms -D -i "$f" | plutil -extract UUID raw -)"
+              cp "$f" "$d/$U.mobileprovision"
+            done
+          done
 
       - name: Archive
         run: |
@@ -145,7 +155,7 @@ jobs:
           # Innermost bundles first, so each outer signature seals already-signed contents.
           find "$APPS" \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.app' \) -print \
             | awk -F/ '{print NF "\t" $0}' | sort -rn | cut -f2- | while read -r bundle; do
-            ENT=""
+            ENT=""; BID=""
             case "$bundle" in
               *.app|*.appex)
                 BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Info.plist")"
@@ -158,6 +168,11 @@ jobs:
                 echo "sign $BID ${ENT:+(entitlements $(basename "$ENT"))}" ;;
             esac
             if [ -n "$ENT" ]; then
+              PROF="$RUNNER_TEMP/signing/$BID.mobileprovision"
+              security cms -D -i "$PROF" > "$E/$BID.profile.plist"
+              "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py entitlements "$E/$BID.profile.plist" "$ENT" "$E/$BID.final.plist"
+              ENT="$E/$BID.final.plist"
+              cp "$PROF" "$bundle/embedded.mobileprovision"
               codesign --force --sign "$ID" --keychain "$RUNNER_TEMP/ci.keychain-db" --entitlements "$ENT" "$bundle"
             else
               codesign --force --sign "$ID" --keychain "$RUNNER_TEMP/ci.keychain-db" "$bundle"
@@ -171,6 +186,7 @@ jobs:
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
+          PROFILE_MAP="$(python3 -c 'import json,sys;print("".join("<key>%s</key><string>%s</string>"%(p["bundle_id"],p["name"]) for p in json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/signing/profiles.json")"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -178,8 +194,10 @@ jobs:
           <dict>
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
             <key>teamID</key><string>${{ vars.APPLE_TEAM_ID }}</string>
+            <key>provisioningProfiles</key><dict>$PROFILE_MAP</dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>uploadSymbols</key><true/>
           </dict>
@@ -202,6 +220,9 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           export ASC_KEY_PATH="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          if [ -s "$RUNNER_TEMP/signing/profiles.json" ]; then
+            "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py delete-profiles "$RUNNER_TEMP/signing/profiles.json" || echo "::warning::could not delete the temporary profiles"
+          fi
           if [ -s "$RUNNER_TEMP/signing/cert_id.txt" ]; then
             "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py revoke "$(cat "$RUNNER_TEMP/signing/cert_id.txt")" || echo "::warning::could not revoke the temporary certificate"
           fi
