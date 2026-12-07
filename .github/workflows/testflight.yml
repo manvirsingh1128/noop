@@ -113,30 +113,57 @@ jobs:
           echo "Signing identities available: $(security find-identity -v -p codesigning "$KC" | grep -c 'Apple Distribution' || true)"
 
       - name: Archive
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
           # TestFlight needs a build number that only ever goes up.
           BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))
           echo "Build number: $BUILD_NUMBER"
-          # Automatic signing with the temporary Apple Distribution identity: Xcode registers any
-          # missing App IDs / capabilities and creates App Store profiles through the API key.
+          # Archive unsigned; the bundles are signed with the temporary distribution identity in the
+          # next step, and export then re-signs them with App Store profiles created through the API key.
           xcodebuild archive -quiet \
             -project Strand.xcodeproj \
             -scheme NOOPiOS \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/NOOP.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER" \
-            CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | tail -n 200
+
+      - name: Sign archive with entitlements
+        run: |
+          set -euo pipefail
+          GROUP="group.${{ vars.BUNDLE_ID_PREFIX }}.noop.staging"
+          E="$RUNNER_TEMP/ent"; mkdir -p "$E"
+          for f in StrandiOS/Resources/NOOP.entitlements StrandiOSWidgets/NOOPWidgets.entitlements \
+                   NOOPWatch/NOOPWatch.entitlements NOOPWatchComplications/NOOPWatchComplications.entitlements; do
+            sed "s/\$(APP_GROUP_ID)/$GROUP/g" "$f" > "$E/$(basename "$f")"
+          done
+          ID="$(security find-identity -v -p codesigning "$RUNNER_TEMP/ci.keychain-db" | awk '/Apple Distribution/{print $2; exit}')"
+          APPS="$RUNNER_TEMP/NOOP.xcarchive/Products/Applications"
+          # Innermost bundles first, so each outer signature seals already-signed contents.
+          find "$APPS" \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.app' \) -print \
+            | awk -F/ '{print NF "\t" $0}' | sort -rn | cut -f2- | while read -r bundle; do
+            ENT=""
+            case "$bundle" in
+              *.app|*.appex)
+                BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Info.plist")"
+                case "$BID" in
+                  *.noop) ENT="$E/NOOP.entitlements" ;;
+                  *.noop.widgets) ENT="$E/NOOPWidgets.entitlements" ;;
+                  *.noop.watch) ENT="$E/NOOPWatch.entitlements" ;;
+                  *.noop.watch.complications) ENT="$E/NOOPWatchComplications.entitlements" ;;
+                esac
+                echo "sign $BID ${ENT:+(entitlements $(basename "$ENT"))}" ;;
+            esac
+            if [ -n "$ENT" ]; then
+              codesign --force --sign "$ID" --keychain "$RUNNER_TEMP/ci.keychain-db" --entitlements "$ENT" "$bundle"
+            else
+              codesign --force --sign "$ID" --keychain "$RUNNER_TEMP/ci.keychain-db" "$bundle"
+            fi
+          done
+          codesign -d --entitlements - --xml "$APPS"/*.app 2>/dev/null | plutil -p - || true
 
       - name: Upload to TestFlight
         env:
