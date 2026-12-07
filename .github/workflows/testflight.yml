@@ -77,7 +77,7 @@ jobs:
           # TestFlight needs a build number that only ever goes up.
           BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))
           echo "Build number: $BUILD_NUMBER"
-          xcodebuild archive \
+          xcodebuild archive -quiet \
             -project Strand.xcodeproj \
             -scheme NOOPiOS \
             -configuration Release \
@@ -110,7 +110,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          xcodebuild -exportArchive \
+          xcodebuild -exportArchive -quiet \
             -archivePath "$RUNNER_TEMP/NOOP.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
