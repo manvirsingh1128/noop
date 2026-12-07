@@ -92,12 +92,13 @@ jobs:
         run: |
           set -euo pipefail
           export ASC_KEY_PATH="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
-          python3 -m pip install --quiet --disable-pip-version-check pyjwt cryptography
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet --disable-pip-version-check pyjwt cryptography
           S="$RUNNER_TEMP/signing"; mkdir -p "$S"; chmod 700 "$S"
           # Private key + CSR exist only on this throwaway machine.
           /usr/bin/openssl genrsa -out "$S/key.pem" 2048 2>/dev/null
           /usr/bin/openssl req -new -key "$S/key.pem" -subj "/CN=NOOP CI/C=IT" -out "$S/csr.pem"
-          python3 .github/scripts/asc_cert.py create "$S/csr.pem" "$S/cert.cer" "$S/cert_id.txt"
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py create "$S/csr.pem" "$S/cert.cer" "$S/cert_id.txt"
           /usr/bin/openssl x509 -inform DER -in "$S/cert.cer" -out "$S/cert.pem"
           P12_PASS="$(uuidgen)"; KC_PASS="$(uuidgen)"; KC="$RUNNER_TEMP/ci.keychain-db"
           echo "::add-mask::$P12_PASS"; echo "::add-mask::$KC_PASS"
@@ -175,7 +176,7 @@ jobs:
         run: |
           export ASC_KEY_PATH="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
           if [ -s "$RUNNER_TEMP/signing/cert_id.txt" ]; then
-            python3 .github/scripts/asc_cert.py revoke "$(cat "$RUNNER_TEMP/signing/cert_id.txt")" || echo "::warning::could not revoke the temporary certificate"
+            "$RUNNER_TEMP/venv/bin/python" .github/scripts/asc_cert.py revoke "$(cat "$RUNNER_TEMP/signing/cert_id.txt")" || echo "::warning::could not revoke the temporary certificate"
           fi
           security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"
