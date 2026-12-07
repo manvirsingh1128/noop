@@ -71,10 +71,19 @@ jobs:
       - name: Write API key
         env:
           P8: ${{ secrets.ASC_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          # Windows copy/paste can add CR characters or stray spaces; keep only the PEM lines.
+          printf '%s\n' "$P8" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' > "$RUNNER_TEMP/keys/AuthKey.p8"
           chmod 600 "$RUNNER_TEMP/keys/AuthKey.p8"
+          # Format check only (never prints the key itself).
+          f="$RUNNER_TEMP/keys/AuthKey.p8"
+          echo "lines: $(wc -l < "$f")"
+          head -1 "$f" | grep -qx -- '-----BEGIN PRIVATE KEY-----' && echo "begin line: ok" || echo "::warning::begin line not found"
+          tail -1 "$f" | grep -qx -- '-----END PRIVATE KEY-----' && echo "end line: ok" || echo "::warning::end line not found"
+          openssl pkey -in "$f" -noout >/dev/null 2>&1 && echo "key parses: ok" || echo "::warning::key does not parse as a private key"
+          cp "$f" "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8"
 
       - name: Archive
         env:
@@ -92,7 +101,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/NOOP.xcarchive" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
@@ -123,7 +132,7 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER" \
             | tail -n 100
