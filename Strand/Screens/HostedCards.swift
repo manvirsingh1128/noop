@@ -65,6 +65,8 @@ enum HostedCard: String, CaseIterable, Identifiable {
     case trendRestingHR = "trends.restingHr"
     /// Trends tab · "Effort" — the trailing-month Effort trend, on the wearer's chosen scale (#268).
     case trendEffort = "trends.effort"
+    /// Personal fork · "Ora di andare a letto" — tonight's recommended bedtime (`BedtimeCard`).
+    case bedtime = "fork.bedtime"
 
     var id: String { rawValue }
 
@@ -83,6 +85,7 @@ enum HostedCard: String, CaseIterable, Identifiable {
         case .trendHRV: return String(localized: "Heart rate variability")
         case .trendRestingHR: return String(localized: "Resting heart rate")
         case .trendEffort: return String(localized: "Effort")
+        case .bedtime: return "Ora di andare a letto"
         }
     }
 
@@ -90,7 +93,7 @@ enum HostedCard: String, CaseIterable, Identifiable {
     /// Trends". Matches the Android `HostedCard.origin`.
     var origin: String {
         switch self {
-        case .sleepMarks, .asleepDuration, .stagesVsTypical, .nightDetail, .sleepDebt, .stages, .hoursVsNeeded, .consistency: return String(localized: "Sleep")
+        case .sleepMarks, .asleepDuration, .stagesVsTypical, .nightDetail, .sleepDebt, .stages, .hoursVsNeeded, .consistency, .bedtime: return String(localized: "Sleep")
         case .stressToday: return String(localized: "Stress")
         case .trendHRV, .trendRestingHR, .trendEffort: return String(localized: "Trends")
         }
@@ -111,7 +114,7 @@ enum HostedCard: String, CaseIterable, Identifiable {
         switch self {
         case .sleepMarks: return nil
         case .asleepDuration, .stagesVsTypical, .nightDetail, .sleepDebt, .stages,
-             .hoursVsNeeded, .consistency: return .sleep
+             .hoursVsNeeded, .consistency, .bedtime: return .sleep
         case .stressToday: return .stress
         // The METRIC's own detail page rather than the Trends tab: closer to what was tapped, and the
         // destination the Charge and Effort key tiles already use. Twin of the Kotlin `Metric` destination.
@@ -136,13 +139,14 @@ enum HostedCard: String, CaseIterable, Identifiable {
         case .trendHRV: return "waveform.path.ecg"
         case .trendRestingHR: return "heart"
         case .trendEffort: return "bolt.fill"
+        case .bedtime: return "bed.double.fill"
         }
     }
 
     /// Editor row tint.
     var customizationTint: Color {
         switch self {
-        case .sleepMarks, .asleepDuration, .stagesVsTypical, .nightDetail, .sleepDebt, .stages, .hoursVsNeeded, .consistency: return StrandPalette.restColor
+        case .sleepMarks, .asleepDuration, .stagesVsTypical, .nightDetail, .sleepDebt, .stages, .hoursVsNeeded, .consistency, .bedtime: return StrandPalette.restColor
         case .stressToday: return StrandPalette.stressColor
         case .trendHRV: return StrandPalette.metricPurple
         case .trendRestingHR: return StrandPalette.metricRose

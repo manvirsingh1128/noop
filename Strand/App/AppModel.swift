@@ -322,6 +322,15 @@ final class AppModel: ObservableObject {
             FolderBackup.autoEnabled = true
         }
         #endif
+        // Personal fork: show the bedtime card on Today once (the user can remove it in Customise).
+        if !UserDefaults.standard.bool(forKey: "fork.bedtimeCardAdded") {
+            UserDefaults.standard.set(true, forKey: "fork.bedtimeCardAdded")
+            var hosted = HostedCardPrefs.decodeEnabled(UserDefaults.standard.string(forKey: HostedCardPrefs.selectionKey) ?? "")
+            if !hosted.contains(.bedtime) {
+                hosted.insert(.bedtime, at: 0)
+                UserDefaults.standard.set(HostedCardPrefs.encode(hosted), forKey: HostedCardPrefs.selectionKey)
+            }
+        }
         // Personal fork: every saved body weight is also banked as that day's "weight" point, so the
         // Weight metric (Explore / Key metrics) shows how it changes over time.
         profile.$weightKg

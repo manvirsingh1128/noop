@@ -827,6 +827,8 @@ struct LiquidTodayView: View {
     private func hostedCard(for card: HostedCard) -> some View {
         switch card {
         case .sleepMarks: SleepMarkCard()
+        case .bedtime:
+            BedtimeCard(model: hostedSleepModel, effort: selectedDayOffset == 0 ? effortStrain(displayDay) : nil)
         case .trendHRV, .trendRestingHR, .trendEffort:
             // The Trends charts, drawn by the tab's own ChartCard + TrendChart from the SAME resolved
             // points. `HostedTrendData` walks the `days` already in hand, so unlike the sleep model and
