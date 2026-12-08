@@ -420,6 +420,8 @@ struct LiquidTodayView: View {
         // brings Today's scroll behaviour in line with the rest of the app without touching the
         // vertical pull-to-refresh gesture above.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // Personal fork: no dark scroll-edge fade under the status bar on iOS 26.
+        .modifier(HideTopScrollEdgeEffect())
         #endif
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
         // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
@@ -654,9 +656,8 @@ struct LiquidTodayView: View {
             // #today-layout: the hero + Start-session row moved OUT of the scene into the reorderable
             // section block below. The wordmark's bottom pad (10) + the section VStack's 12 spacing keeps
             // the default hero-under-wordmark gap at the original 22.
-            LiquidWordmark()
-                .padding(.top, 30)
-                .padding(.bottom, 10)
+            // Personal fork: NOOP wordmark removed; keep a small gap above the hero.
+            Color.clear.frame(height: 14)
         }
     }
 
@@ -3216,3 +3217,18 @@ private extension View {
         #endif
     }
 }
+
+
+#if os(iOS)
+/// Personal fork: hides iOS 26's top scroll-edge effect (the dark fade that stays under the status bar
+/// while scrolling). Inert below iOS 26.
+struct HideTopScrollEdgeEffect: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
+    }
+}
+#endif

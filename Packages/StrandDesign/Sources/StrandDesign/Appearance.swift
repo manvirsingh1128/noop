@@ -90,6 +90,7 @@ public extension View {
 public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
     case mint        // the brand default (#1068 NoopVisualStyle.mint world)
     case whoopBlue   // the classic WHOOP link blue
+    case neonPink    // personal fork: fluorescent pink
     case custom      // a user-picked colour (hex stored separately)
 
     public var id: String { rawValue }
@@ -103,6 +104,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .mint:      return String(localized: "Mint", bundle: .module)
         case .whoopBlue: return String(localized: "WHOOP Blue", bundle: .module)
+        case .neonPink:  return "Rosa fluo"
         case .custom:    return String(localized: "Custom", bundle: .module)
         }
     }
@@ -114,6 +116,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .mint:      return NoopVisualStyle.mint
         case .whoopBlue: return Color(light: "#234F9E", dark: "#60A0E0")
+        case .neonPink:  return Color(light: "#E0187A", dark: "#FF2E97")
         case .custom:    return Color(hex: StrandPalette.customAccentHex)
         }
     }
@@ -123,6 +126,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .mint:      return NoopVisualStyle.mintGlow
         case .whoopBlue: return Color(light: "#3A6FC0", dark: "#8FBEEC")
+        case .neonPink:  return Color(light: "#F0479B", dark: "#FF6FB5")
         case .custom:    return AccentColor.lighten(StrandPalette.customAccentHex)
         }
     }
@@ -133,6 +137,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .mint:      return NoopVisualStyle.mintDeep.opacity(0.18)
         case .whoopBlue: return Color(light: "#234F9E", dark: "#60A0E0").opacity(0.18)
+        case .neonPink:  return Color(light: "#E0187A", dark: "#FF2E97").opacity(0.18)
         case .custom:    return Color(hex: StrandPalette.customAccentHex).opacity(0.18)
         }
     }
@@ -152,10 +157,11 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
 /// accessors) and keys the content so a change re-renders live. Apply at each app root:
 /// `.noopAccent(accentRaw, customHex: accentCustomHex)`.
 public extension View {
-    func noopAccent(_ raw: String, customHex: String) -> some View {
+    func noopAccent(_ raw: String, customHex: String, details: Bool = true) -> some View {
         StrandPalette.accentChoice = AccentColor.resolve(raw)
         StrandPalette.customAccentHex = customHex
-        return self.id("noop.accent.\(raw).\(customHex)")
+        StrandPalette.accentDetails = details
+        return self.id("noop.accent.\(raw).\(customHex).\(details)")
     }
 }
 

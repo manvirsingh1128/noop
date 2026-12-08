@@ -138,6 +138,7 @@ struct SettingsView: View {
     // Chrome accent colour (mint / WHOOP blue / custom). Chrome only — never the data colour worlds.
     @AppStorage(AccentColor.storageKey) private var accentRaw = AccentColor.mint.rawValue
     @AppStorage(AccentColor.customHexKey) private var accentCustomHex = AccentColor.defaultCustomHex
+    @AppStorage("accent.tintDetails") private var accentDetails = true
     // Day-cycle scene backdrop behind Today (#698). Default ON. Off swaps the scene for a plain dark
     // canvas. TodayView reads the same key to gate its SceneScreenBackground.
     @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
@@ -1244,6 +1245,16 @@ struct SettingsView: View {
                         ColorPicker("Custom colour", selection: customAccentBinding, supportsOpacity: false)
                             .labelsHidden()
                             .accessibilityLabel("Custom accent colour")
+                    }
+                }
+                // Personal fork: let the pink / custom accent also recolour the blue details.
+                if [AccentColor.neonPink, .custom].contains(AccentColor.resolve(accentRaw)) {
+                    rowDivider
+                    FormRow(label: "Dettagli nel colore") {
+                        Toggle("", isOn: $accentDetails)
+                            .labelsHidden()
+                            .tint(StrandPalette.accent)
+                            .accessibilityLabel("Colora anche i dettagli blu")
                     }
                 }
                 rowDivider
