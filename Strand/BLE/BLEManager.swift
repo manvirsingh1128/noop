@@ -5631,24 +5631,51 @@ public final class BLEManager: NSObject, ObservableObject {
     public func buzzTimeNow(is24h: Bool = false, at date: Date = Date()) {
         let cal = Calendar.current
         let comps = cal.dateComponents([.hour, .minute], from: date)
-        let pulses = HapticClock.pulses(hour: comps.hour ?? 0, minute: comps.minute ?? 0, is24h: is24h)
-        guard !pulses.isEmpty else {
-            log("Haptic Clock: nothing to buzz (00:00 in 24h form).")
-            return
-        }
-        log("Haptic Clock: buzzing \(pulses.count) pulses for the current time (\(is24h ? "24h" : "12h")).")
-        // Walk the encoder's pulse list, converting each (durationMs,gapMs) into a scheduled buzz.
-        // A long pulse is felt as a heavier buzz (2 stacked loops); a short pulse as a light one (1).
-        var offsetMs = 0
-        for pulse in pulses {
-            let loops = pulse.isLong ? 2 : 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(offsetMs)) { [weak self] in
+        // Personal fork: buzz each DIGIT as a plain count of identical single buzzes (13:52 → 1 · 3 ‖ 5 · 2),
+        // with wide pauses. On a WHOOP 4.0 the fixed motor pattern outlasted the upstream long/short
+        // spacing, so pulses ran together and the time could not be read.
+        let schedule = Self.countedClockSchedule(hour: comps.hour ?? 0, minute: comps.minute ?? 0, is24h: is24h)
+        log("Haptic Clock: buzzing \(schedule.count) counted buzzes for the current time (\(is24h ? "24h" : "12h")).")
+        for step in schedule {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(step.atMs)) { [weak self] in
                 // patternId/loops payload — send() remaps this to the 5/MG maverick notify buzz; on a
                 // WHOOP 4.0 it's the native runHapticsPattern. Same call the inactivity nudge uses.
-                self?.send(.runHapticsPattern, payload: [2, UInt8(clamping: loops), 0, 0, 0])
+                self?.send(.runHapticsPattern, payload: [2, UInt8(clamping: step.loops), 0, 0, 0])
             }
-            offsetMs += pulse.durationMs + pulse.gapMs
         }
+    }
+
+    /// Start-to-start spacing (ms) for the counted Haptic Clock. Wide on purpose: each strap buzz is a
+    /// fixed-length motor pattern, and a new command sent while one is still running blurs into it.
+    static let countedBuzzSpacingMs = 1400    // between buzzes inside one digit
+    static let countedDigitGapMs = 3000       // between two digits of the hour, or of the minutes
+    static let countedBlockGapMs = 4500       // between the hour and the minutes
+
+    /// The counted Haptic Clock as (start offset, loops) steps. Each digit d in 1...9 is d single buzzes;
+    /// a 0 digit is ONE heavier double buzz (2 loops) so it is felt rather than skipped. The hour has no
+    /// leading zero (9:05 → 9 ‖ 0 · 5); the minutes always have two digits.
+    static func countedClockSchedule(hour: Int, minute: Int, is24h: Bool) -> [(atMs: Int, loops: Int)] {
+        let h24 = min(max(hour, 0), 23)
+        let m = min(max(minute, 0), 59)
+        let h = is24h ? h24 : (h24 % 12 == 0 ? 12 : h24 % 12)
+        let hourDigits = h >= 10 ? [h / 10, h % 10] : [h]
+        let minuteDigits = [m / 10, m % 10]
+        var out: [(atMs: Int, loops: Int)] = []
+        var t = 0
+        func emit(_ digits: [Int]) {
+            for (i, d) in digits.enumerated() {
+                if i > 0 { t += countedDigitGapMs - countedBuzzSpacingMs }
+                if d == 0 {
+                    out.append((t, 2)); t += countedBuzzSpacingMs
+                } else {
+                    for _ in 0..<d { out.append((t, 1)); t += countedBuzzSpacingMs }
+                }
+            }
+        }
+        emit(hourDigits)
+        t += countedBlockGapMs - countedBuzzSpacingMs
+        emit(minuteDigits)
+        return out
     }
 
     /// Inactivity reminder (#419): on each natural offload completion, run the shipped, unit-tested
