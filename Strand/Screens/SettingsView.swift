@@ -2193,6 +2193,15 @@ struct SettingsView: View {
                     }
                     .buttonStyle(NoopButtonStyle(.secondary, fullWidth: true))
                     .disabled(backupBusy)
+
+                    // Personal fork: every stored table as its own CSV, to the second.
+                    Button {
+                        runFullExport()
+                    } label: {
+                        backupButtonLabel("Esporta tutti i dati…", systemImage: "square.stack.3d.down.right")
+                    }
+                    .buttonStyle(NoopButtonStyle(.secondary, fullWidth: true))
+                    .disabled(backupBusy)
                 }
 
                 if backupBusy {
@@ -2282,6 +2291,19 @@ struct SettingsView: View {
         Task {
             let result = await DataBackup.runImport(allowOversize: allowOversize)
             handleBackup(result)
+        }
+    }
+
+    private func runFullExport() {
+        backupBusy = true
+        Task {
+            let result = await FullDataExport.run(repo: model.repo)
+            backupBusy = false
+            if case .failure(let message) = result {
+                backupAlertTitle = "Esportazione"
+                backupAlertMessage = message
+                showBackupAlert = true
+            }
         }
     }
 
