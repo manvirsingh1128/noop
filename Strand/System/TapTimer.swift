@@ -57,6 +57,11 @@ final class TapTimer: ObservableObject {
 
     /// Strap buzz sink, wired by `AppModel` (loops = buzz length). No-op until wired.
     var buzz: (UInt8) -> Void = { _ in }
+    /// Asks for the strap's live heart-rate stream while a timer runs (wired by `AppModel`). Its
+    /// once-a-second samples keep iOS waking the app with the phone locked, so the cues stay on time.
+    var keepAwake: (Bool) -> Void = { _ in }
+    private var keepingAwake = false
+    private var phaseEndsAt = Date.distantFuture
 
     private let defaults = UserDefaults.standard
     private var ticker: Timer?
@@ -105,6 +110,8 @@ final class TapTimer: ObservableObject {
         round = 1
         phase = .work
         remaining = max(1, p.workSeconds)
+        phaseEndsAt = Date().addingTimeInterval(TimeInterval(remaining))
+        setKeepAwake(true)
         buzz(2)   // "started"
         startTicker()
     }
@@ -112,6 +119,7 @@ final class TapTimer: ObservableObject {
     func stop(confirm: Bool = false) {
         ticker?.invalidate(); ticker = nil
         cancelFinishBuzz()
+        setKeepAwake(false)
         phase = .idle
         round = 1
         remaining = selected?.workSeconds ?? 0
@@ -138,51 +146,67 @@ final class TapTimer: ObservableObject {
     private func startTicker() {
         ticker?.invalidate()
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
+            Task { @MainActor in self?.tick(now: Date()) }
         }
         RunLoop.main.add(t, forMode: .common)
         ticker = t
     }
 
-    private func tick() {
+    /// Driven by the 1 s ticker AND by every live heart-rate sample (see `AppModel`), so it keeps time
+    /// from the wall clock: if iOS held the app back for a few seconds it catches up instead of drifting.
+    func tick(now: Date = Date()) {
         guard running, let p = selected else { return }
-        remaining -= 1
-        if remaining > 0 { return }
-        switch phase {
-        case .work:
-            if round >= max(1, p.rounds) {
-                finish()
-            } else if p.restSeconds > 0 {
-                phase = .rest
-                remaining = p.restSeconds
-                buzz(1)            // short cue into rest
-            } else {
+        var cue: UInt8? = nil
+        var finished = false
+        while running, now >= phaseEndsAt {
+            switch phase {
+            case .work:
+                if round >= max(1, p.rounds) {
+                    finished = true
+                    phase = .done
+                } else if p.restSeconds > 0 {
+                    phase = .rest
+                    phaseEndsAt = phaseEndsAt.addingTimeInterval(TimeInterval(p.restSeconds))
+                    cue = 1            // short cue into rest
+                } else {
+                    round += 1
+                    phaseEndsAt = phaseEndsAt.addingTimeInterval(TimeInterval(max(1, p.workSeconds)))
+                    cue = 3            // next round
+                }
+            case .rest:
                 round += 1
-                remaining = max(1, p.workSeconds)
-                buzz(3)            // next round
+                phase = .work
+                phaseEndsAt = phaseEndsAt.addingTimeInterval(TimeInterval(max(1, p.workSeconds)))
+                cue = 3                // strong cue into work
+            default:
+                break
             }
-        case .rest:
-            round += 1
-            phase = .work
-            remaining = max(1, p.workSeconds)
-            buzz(3)                // strong cue into work
-        default:
-            break
         }
+        if finished { finish(); return }
+        remaining = max(0, Int(phaseEndsAt.timeIntervalSince(now).rounded(.up)))
+        if let cue { buzz(cue) }
     }
 
-    /// End of the whole session: a VERY long buzz, several maximal patterns back to back so it can't be
-    /// mistaken for a round change.
+    /// End of the whole session: a VERY long buzz. Built from the 3-loop pattern that is confirmed to
+    /// play on a WHOOP 4.0, re-sent back to back for about ten seconds so it can't be mistaken for a
+    /// round change.
     private func finish() {
         ticker?.invalidate(); ticker = nil
         phase = .done
         remaining = 0
         cancelFinishBuzz()
-        for i in 0..<4 {
-            let item = DispatchWorkItem { [weak self] in self?.buzz(10) }
+        setKeepAwake(false)
+        for i in 0..<7 {
+            let item = DispatchWorkItem { [weak self] in self?.buzz(3) }
             finishWork.append(item)
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(i * 2500), execute: item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(i * 1500), execute: item)
         }
+    }
+
+    private func setKeepAwake(_ on: Bool) {
+        guard on != keepingAwake else { return }
+        keepingAwake = on
+        keepAwake(on)
     }
 
     private func cancelFinishBuzz() {

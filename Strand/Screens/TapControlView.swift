@@ -202,9 +202,10 @@ struct TapControlView: View {
         StrandCard(padding: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("COME FUNZIONA").strandOverline()
-                Text("Il WHOOP 4.0 riconosce solo il doppio tocco. Per dare un comando fai uno, due o tre doppi tocchi di fila: NOOP aspetta circa 2 secondi dopo l'ultimo e poi esegue.")
+                Text("Il WHOOP 4.0 riconosce solo il doppio tocco. Per dare un comando fai uno, due o tre doppi tocchi di fila: NOOP aspetta circa 2 secondi e mezzo dopo l'ultimo e poi esegue.")
+                Text("Tra un doppio tocco e l'altro lascia passare circa un secondo: due doppi tocchi nello stesso secondo il bracciale li conta come uno.")
                 Text("Alla fine degli intervalli il bracciale fa una vibrazione lunghissima.")
-                Text("Il bracciale deve essere collegato e NOOP aperta o in sottofondo.")
+                Text("Il bracciale deve essere collegato e NOOP aperta o in sottofondo. Mentre il timer va, NOOP tiene acceso il battito in diretta così funziona anche a telefono bloccato.")
             }
             .font(StrandFont.footnote)
             .foregroundStyle(StrandPalette.textSecondary)

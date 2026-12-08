@@ -194,7 +194,7 @@ final class AppModel: ObservableObject {
     private var pendingDoubleTaps = 0
     private var tapSequenceWork: DispatchWorkItem?
     /// How long after a double-tap we wait for another one before acting on the count.
-    static let tapSequenceWindow: TimeInterval = 2.2
+    static let tapSequenceWindow: TimeInterval = 2.5
     private var lastCoachZone: Int = -1
     // L3 stress-onset detector state: a rolling R-R buffer + the replay-safe detector state (persisted
     // via BiofeedbackPrefs so a relaunch can't re-fire), carried verbatim between evaluations.
@@ -313,6 +313,14 @@ final class AppModel: ObservableObject {
         live.onDoubleTap = { [weak self] in self?.handleDoubleTap() }
         // Personal fork: the strap-controlled timer buzzes through the same gated-free strap buzz.
         TapTimer.shared.buzz = { [weak self] loops in self?.buzz(loops: loops) }
+        TapTimer.shared.keepAwake = { [weak self] on in
+            guard let self else { return }
+            if on { self.startRealtimeHR() } else { self.stopRealtimeHR() }
+        }
+        // Each live HR sample also advances the timer, so a locked phone still gets its cues on time.
+        live.$heartRate.sink { _ in
+            Task { @MainActor in TapTimer.shared.tick() }
+        }.store(in: &hrCancellables)
         // Personal fork: daily automatic backups on by default, into NOOP's own Files-visible folder
         // unless a folder was already chosen. Runs once; the user can still change or turn it off.
         #if os(iOS)
@@ -322,6 +330,11 @@ final class AppModel: ObservableObject {
             FolderBackup.autoEnabled = true
         }
         #endif
+        // Personal fork: switch the accent to neon pink once (it can be changed back in Settings → Appearance).
+        if !UserDefaults.standard.bool(forKey: "fork.neonPinkApplied") {
+            UserDefaults.standard.set(true, forKey: "fork.neonPinkApplied")
+            UserDefaults.standard.set("neonPink", forKey: "accent.color")   // AccentColor.neonPink, AccentColor.storageKey
+        }
         // Personal fork: show the bedtime card on Today once (the user can remove it in Customise).
         if !UserDefaults.standard.bool(forKey: "fork.bedtimeCardAdded") {
             UserDefaults.standard.set(true, forKey: "fork.bedtimeCardAdded")
