@@ -6,7 +6,7 @@ import SwiftUI
 /// The WHOOP 4.0 only reports ONE gesture, a double-tap, so `AppModel` counts double-taps that land
 /// close together and turns the count into a command:
 ///   - 1 double-tap  → start / stop this timer (only while it is armed on the phone)
-///   - 2 double-taps → start a Running workout (always)
+///   - 2 double-taps → start a Running workout, or end and save the running one (always)
 ///   - 3 double-taps → switch to the next saved timer (only while armed)
 ///
 /// The timer runs on the phone and fires strap buzzes as cues. A plain timer is a preset with one

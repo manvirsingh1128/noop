@@ -1867,7 +1867,7 @@ final class AppModel: ObservableObject {
 
     /// Personal fork: act on a run of double-taps.
     ///   1 → start/stop the strap timer when it is armed, otherwise the configured double-tap action
-    ///   2 → start a Running workout
+    ///   2 → start a Running workout, or end and save the one that is running
     ///   3+ → switch to the next saved timer (only while the timer is armed)
     func dispatchTapSequence(_ count: Int) {
         let timer = TapTimer.shared
@@ -1889,8 +1889,15 @@ final class AppModel: ObservableObject {
                 buzz(loops: 2)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in self?.buzz(loops: 2) }
             } else {
-                live.append(log: Self.stamped("Double-tap ×2 ignored: a workout is already running"))
-                buzz(loops: 1)
+                // A workout is running: 2 double-taps end it and save it (a session under a minute is
+                // discarded by endWorkout, as everywhere else). Three short buzzes = ended.
+                live.append(log: Self.stamped("Double-tap ×2 → end workout"))
+                endWorkout()
+                for i in 0..<3 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(i * 1300)) { [weak self] in
+                        self?.buzz(loops: 1)
+                    }
+                }
             }
         default:
             if timer.armed {

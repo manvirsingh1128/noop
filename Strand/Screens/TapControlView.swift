@@ -64,9 +64,11 @@ struct TapControlView: View {
                     model.dispatchTapSequence(1)
                 }
                 Divider().opacity(0.4)
-                gestureRow(count: 2, title: "Parte l'allenamento corsa",
-                           detail: model.activeWorkout == nil ? "Sempre attivo" : "C'è già un allenamento in corso",
-                           confirm: "2 vibrazioni doppie = partito") {
+                gestureRow(count: 2, title: model.activeWorkout == nil ? "Parte l'allenamento corsa" : "Chiudi e salva l'allenamento",
+                           detail: model.activeWorkout == nil
+                               ? "Se un allenamento è in corso, lo chiude e lo salva"
+                               : "Sotto 1 minuto non viene salvato",
+                           confirm: "2 vibrazioni doppie = partito · 3 brevi = chiuso") {
                     model.dispatchTapSequence(2)
                 }
                 Divider().opacity(0.4)
