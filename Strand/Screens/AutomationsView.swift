@@ -446,10 +446,11 @@ struct AutomationsView: View {
     /// Double-tap actions offered in the picker. The "Lock the Mac" action can't work on iPhone
     /// (a third-party app can't lock iOS), so it's dropped there.
     private var doubleTapOptions: [MacActionKind] {
+        // Personal fork: "Buzz the time" removed from the strap double-tap.
         #if os(iOS)
-        MacActionKind.allCases.filter { $0 != .lockScreen }
+        MacActionKind.allCases.filter { $0 != .lockScreen && $0 != .hapticClock }
         #else
-        MacActionKind.allCases
+        MacActionKind.allCases.filter { $0 != .hapticClock }
         #endif
     }
 

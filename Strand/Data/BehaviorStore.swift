@@ -83,7 +83,8 @@ final class BehaviorStore: ObservableObject {
     }
 
     init() {
-        doubleTapAction = MacActionKind(rawValue: d.string(forKey: K.dtAction) ?? "") ?? .none
+        let storedTap = MacActionKind(rawValue: d.string(forKey: K.dtAction) ?? "") ?? .none
+        doubleTapAction = storedTap == .hapticClock ? .none : storedTap   // personal fork: no "Buzz the time"
         doubleTapShortcut = d.string(forKey: K.dtShortcut) ?? ""
         autoLockOnWristOff = d.object(forKey: K.autoLock) as? Bool ?? false
         wristOffShortcut = d.string(forKey: K.wristOffShortcut) ?? ""

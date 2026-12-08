@@ -190,6 +190,11 @@ final class AppModel: ObservableObject {
     let stressNudgeCenter = StressNudgeCenter()
 
     private var lastDoubleTapAt: Date = .distantPast
+    /// Personal fork: double-taps counted into one command (see `dispatchTapSequence`).
+    private var pendingDoubleTaps = 0
+    private var tapSequenceWork: DispatchWorkItem?
+    /// How long after a double-tap we wait for another one before acting on the count.
+    static let tapSequenceWindow: TimeInterval = 2.2
     private var lastCoachZone: Int = -1
     // L3 stress-onset detector state: a rolling R-R buffer + the replay-safe detector state (persisted
     // via BiofeedbackPrefs so a relaunch can't re-fire), carried verbatim between evaluations.
@@ -306,6 +311,8 @@ final class AppModel: ObservableObject {
 
         // Physical-input + wear hooks (fired live by FrameRouter).
         live.onDoubleTap = { [weak self] in self?.handleDoubleTap() }
+        // Personal fork: the strap-controlled timer buzzes through the same gated-free strap buzz.
+        TapTimer.shared.buzz = { [weak self] loops in self?.buzz(loops: loops) }
         live.onWristChange = { [weak self] worn in self?.handleWristChange(worn) }
         // Re-arm the next day's firmware alarm the moment the strap reports it fired (if/when the
         // firmware pushes STRAP_DRIVEN_ALARM_EXECUTED). Gated on enabled inside applySmartAlarm.
@@ -1795,8 +1802,10 @@ final class AppModel: ObservableObject {
     private func handleDoubleTap() {
         let now = Date()
         let since = now.timeIntervalSince(lastDoubleTapAt)
-        guard since > 1.2 else {   // debounce repeats
-            live.append(log: Self.stamped(String(format: "Double-tap ignored: %.1f s after the previous one (debounce 1.2 s)", since)))
+        // Replays of ONE gesture are removed upstream by event timestamp (FrameRouter), so this only has
+        // to drop a bounce; it is short so that deliberate double-taps in a row can be counted.
+        guard since > 0.4 else {
+            live.append(log: Self.stamped(String(format: "Double-tap ignored: %.1f s after the previous one (debounce 0.4 s)", since)))
             return
         }
         lastDoubleTapAt = now
@@ -1805,8 +1814,53 @@ final class AppModel: ObservableObject {
             override()
             return
         }
-        live.append(log: Self.stamped("Double-tap → \(behavior.doubleTapAction.label)"))
-        runMacAction(behavior.doubleTapAction, shortcut: behavior.doubleTapShortcut)
+        pendingDoubleTaps += 1
+        tapSequenceWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let count = self.pendingDoubleTaps
+            self.pendingDoubleTaps = 0
+            self.dispatchTapSequence(count)
+        }
+        tapSequenceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.tapSequenceWindow, execute: work)
+    }
+
+    /// Personal fork: act on a run of double-taps.
+    ///   1 → start/stop the strap timer when it is armed, otherwise the configured double-tap action
+    ///   2 → start a Running workout
+    ///   3+ → switch to the next saved timer (only while the timer is armed)
+    func dispatchTapSequence(_ count: Int) {
+        let timer = TapTimer.shared
+        switch count {
+        case ..<1:
+            return
+        case 1:
+            if timer.armed {
+                live.append(log: Self.stamped("Double-tap ×1 → timer \(timer.running ? "stop" : "start")"))
+                timer.toggle()
+            } else {
+                live.append(log: Self.stamped("Double-tap ×1 → \(behavior.doubleTapAction.label)"))
+                runMacAction(behavior.doubleTapAction, shortcut: behavior.doubleTapShortcut)
+            }
+        case 2:
+            if activeWorkout == nil {
+                live.append(log: Self.stamped("Double-tap ×2 → start Running"))
+                startWorkout(sport: "Running")
+                buzz(loops: 2)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in self?.buzz(loops: 2) }
+            } else {
+                live.append(log: Self.stamped("Double-tap ×2 ignored: a workout is already running"))
+                buzz(loops: 1)
+            }
+        default:
+            if timer.armed {
+                live.append(log: Self.stamped("Double-tap ×\(count) → next timer"))
+                timer.selectNext()
+            } else {
+                live.append(log: Self.stamped("Double-tap ×\(count) ignored: the timer is off"))
+            }
+        }
     }
 
     /// Run a configured Mac action. In-app actions (buzz/moment) stay on-device; lock + shortcuts
