@@ -313,6 +313,23 @@ final class AppModel: ObservableObject {
         live.onDoubleTap = { [weak self] in self?.handleDoubleTap() }
         // Personal fork: the strap-controlled timer buzzes through the same gated-free strap buzz.
         TapTimer.shared.buzz = { [weak self] loops in self?.buzz(loops: loops) }
+        // Personal fork: daily automatic backups on by default, into NOOP's own Files-visible folder
+        // unless a folder was already chosen. Runs once; the user can still change or turn it off.
+        #if os(iOS)
+        if !UserDefaults.standard.bool(forKey: "fork.autoBackupSetup") {
+            UserDefaults.standard.set(true, forKey: "fork.autoBackupSetup")
+            if !FolderBackup.hasFolder { FolderBackup.useNoopFolder() }
+            FolderBackup.autoEnabled = true
+        }
+        #endif
+        // Personal fork: every saved body weight is also banked as that day's "weight" point, so the
+        // Weight metric (Explore / Key metrics) shows how it changes over time.
+        profile.$weightKg
+            .dropFirst()
+            .removeDuplicates()
+            .debounce(for: .seconds(2), scheduler: RunLoop.main)
+            .sink { [weak self] kg in self?.logWeight(kg) }
+            .store(in: &hrCancellables)
         live.onWristChange = { [weak self] worn in self?.handleWristChange(worn) }
         // Re-arm the next day's firmware alarm the moment the strap reports it fired (if/when the
         // firmware pushes STRAP_DRIVEN_ALARM_EXECUTED). Gated on enabled inside applySmartAlarm.
@@ -1860,6 +1877,21 @@ final class AppModel: ObservableObject {
             } else {
                 live.append(log: Self.stamped("Double-tap ×\(count) ignored: the timer is off"))
             }
+        }
+    }
+
+    /// Personal fork: bank `kg` as today's "weight" point in the Apple-Health partition the Weight
+    /// metric reads (one point per day; a later save the same day replaces it).
+    func logWeight(_ kg: Double, at date: Date = Date()) {
+        guard kg > 20, kg < 400 else { return }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        let point = MetricPoint(day: f.string(from: date), key: "weight", value: (kg * 10).rounded() / 10)
+        let device = appleDeviceId
+        Task { [weak self] in
+            guard let self, let store = await self.repo.storeHandle() else { return }
+            _ = try? await store.upsertMetricSeries([point], deviceId: device)
         }
     }
 
