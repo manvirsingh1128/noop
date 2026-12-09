@@ -8,6 +8,7 @@ import StrandAnalytics
 /// + part of the current sleep debt (half of it, at most 1 h a night)
 /// + extra recovery after a hard day (Effort ≥ 50 → +15 min, ≥ 70 → +30 min)
 /// + ~15 min to fall asleep.
+@MainActor
 enum BedtimePlanner {
     struct Plan: Equatable {
         let bedtime: Date
