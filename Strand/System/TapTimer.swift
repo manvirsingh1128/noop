@@ -216,7 +216,7 @@ final class TapTimer: ObservableObject {
 
     // MARK: Formatting
 
-    static func clock(_ seconds: Int) -> String {
+    nonisolated static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds)
         return String(format: "%d:%02d", s / 60, s % 60)
     }
