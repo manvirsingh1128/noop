@@ -23,7 +23,7 @@ enum FullDataExport {
         do {
             try? FileManager.default.removeItem(at: base)
             try? FileManager.default.removeItem(at: zipURL)
-            let summary = try await Task.detached(priority: .userInitiated) { () throws -> WhoopStore.CsvDumpSummary in
+            let summary = try await Task.detached(priority: .userInitiated) {
                 let s = try store.dumpAllTablesAsCsv(into: base)
                 let readme = """
                 NOOP – esportazione completa (\(stamp))

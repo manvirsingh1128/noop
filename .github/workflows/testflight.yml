@@ -139,7 +139,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            | tail -n 200
+            > "$RUNNER_TEMP/archive.log" 2>&1 && status=0 || status=$?
+          # Every compiler error first (they can be thousands of lines above the end), then the tail.
+          grep -E ": error:" "$RUNNER_TEMP/archive.log" | sort -u | head -n 100 || true
+          tail -n 40 "$RUNNER_TEMP/archive.log"
+          exit $status
 
       - name: Sign archive with entitlements
         run: |
