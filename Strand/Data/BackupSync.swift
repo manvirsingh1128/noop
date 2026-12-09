@@ -327,7 +327,32 @@ enum FolderBackup {
 
         UserDefaults.standard.set(nowMs, forKey: lastKey)
         prune(in: folder)
+        // Personal fork: the private People notes ride along, already encrypted with their code.
+        if let vault = PeopleVault.encryptedFileURL(),
+           FileManager.default.fileExists(atPath: vault.path) {
+            let copy = folder.appendingPathComponent(PeopleVault.backupFileName)
+            try? FileManager.default.removeItem(at: copy)
+            try? FileManager.default.copyItem(at: vault, to: copy)
+        }
         return true
+    }
+
+    /// Personal fork: whether the chosen backup folder is NOOP's own Documents folder, which iOS deletes
+    /// together with the app (an external or iCloud Drive folder survives).
+    static var folderDiesWithApp: Bool { useInternalFolder || !hasFolder }
+
+    /// Personal fork: read a file by name from the backup folder (People restore).
+    static func readFromBackupFolder(named name: String) -> Data? {
+        guard let folder = resolveFolder() else { return nil }
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        let url = folder.appendingPathComponent(name)
+        // An iCloud file not yet on this device: ask for it; the next try will find it.
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            return nil
+        }
+        return try? Data(contentsOf: url)
     }
 
     /// Best-effort retention: delete snapshots beyond `keepCount`. Listing failures are ignored, and

@@ -40,6 +40,7 @@ struct RootTabView: View {
     @State private var quickAction: QuickAction?
     /// Presents the Devices manager (pair / switch bands) when a screen asks the shell to open it.
     @State private var showDevices = false
+    @State private var showPeopleVault = false
     /// A routed v5 pillar screen (Insights hub / Lab Book / fused record / Rhythm) presented as a sheet
     /// when a hub row deep-links to it via NavRouter. nil = closed.
     @State private var routedPillar: NavRouter.Destination?
@@ -514,7 +515,15 @@ struct RootTabView: View {
                     MoreRow("Power saving", "battery.25", .powerSaving)
                     MoreRow("Settings", "gearshape.fill", .settings)
                 }
+                // Personal fork: hidden door to the code-locked "Persone" notes — an invisible strip at the
+                // bottom of the list; hold it for 2 seconds.
+                Color.clear
+                    .frame(height: 60)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 2) { showPeopleVault = true }
+                    .accessibilityHidden(true)
             }
+            .fullScreenCover(isPresented: $showPeopleVault) { PeopleVaultView() }
             // The rows push MoreDestination VALUES so a re-tap of the More tab can pop them off the
             // bound path (#135/#198). Each destination keeps the per-screen wrapper the rows used to
             // apply inline (surfaceBase background, inline title bar, hidden bar background):
