@@ -121,6 +121,7 @@ struct SettingsView: View {
     @AppStorage(UnitPrefs.liveActivityKey) private var liveActivityEnabled = true
     // Strap-sync Live Activity, iOS only. Separate from the live-HR one on purpose. Default on.
     @AppStorage(UnitPrefs.syncLiveActivityKey) private var syncLiveActivityEnabled = true
+    @AppStorage(UnitPrefs.overviewLiveActivityKey) private var overviewLiveActivityEnabled = true
     @AppStorage(UnitPrefs.liftLiveActivityKey) private var liftLiveActivityEnabled = true
     @AppStorage(DayCycleMode.storageKey) private var dayCycleModeRaw = DayCycleMode.sleepOnset.rawValue
     // Alternate app icon (iOS only) — false = Titanium (primary AppIcon), true = Blue Titanium
@@ -1589,6 +1590,9 @@ struct SettingsView: View {
                 rowDivider
                 liveNotificationSwitch("Strap sync", isOn: $syncLiveActivityEnabled,
                                        detail: "Progress while NOOP pulls history from the strap.")
+                rowDivider
+                liveNotificationSwitch("Overview", isOn: $overviewLiveActivityEnabled,
+                                       detail: "Barra fissa con Stress, VO₂max e Charge. iOS la chiude dopo 8 ore: NOOP la riapre quando la apri.")
             }
         }
     }

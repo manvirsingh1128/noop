@@ -127,6 +127,14 @@ enum UnitPrefs {
     /// Whether the strap-sync Live Activity may show, iOS only. Its own switch, deliberately separate from
     /// the live-HR one above: wanting a sync readout says nothing about wanting a heart rate on the Lock
     /// Screen, and the reverse. Defaults to ON, read default-true like its sibling.
+    /// Personal fork: whether the all-day "Overview" Live Activity (stress, VO2max, Charge) may show.
+    /// Defaults to ON, read default-true like its siblings.
+    static let overviewLiveActivityKey = "liveActivity.overview.enabled"
+    static func overviewLiveActivityEnabled() -> Bool {
+        UserDefaults.standard.object(forKey: overviewLiveActivityKey) == nil
+            ? true : UserDefaults.standard.bool(forKey: overviewLiveActivityKey)
+    }
+
     static let syncLiveActivityKey = "liveActivity.sync.enabled"
     static func syncLiveActivityEnabled() -> Bool {
         UserDefaults.standard.object(forKey: syncLiveActivityKey) == nil

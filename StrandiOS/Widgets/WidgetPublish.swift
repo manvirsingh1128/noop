@@ -117,6 +117,13 @@ extension WidgetSnapshot {
             stressDay: stress?.day ?? storedStress?.stressDay
         )
         saveAndReloadIfChanged(snap)
+
+        // Personal fork: feed the all-day "Overview" Lock Screen bar from the same figures.
+        let latestStress = stress?.result.timeline.last(where: { $0.level != nil })?.level
+        var vo2 = await model.repo.exploreSeries(key: "vo2max_est", source: "my-whoop").last?.value
+        if vo2 == nil { vo2 = await model.repo.exploreSeries(key: "vo2max", source: "apple-health").last?.value }
+        OverviewLiveActivityController.shared.update(
+            stress: latestStress, vo2max: vo2, charge: day?.recovery.map { Int($0.rounded()) })
     }
 
     /// Publish fields that come directly from the live BLE state without re-reading the Rest metric
