@@ -32,7 +32,7 @@ extension WhoopStore {
                 let columns = try Row.fetchAll(db, sql: "PRAGMA table_info(\(quoted))")
                     .map { $0["name"] as String }
                 guard !columns.isEmpty else { continue }
-                let timeColumns = Set(columns.filter(Self.looksLikeTimeColumn))
+                let timeColumns = Set(columns.filter(Self.dumpLooksLikeTimeColumn))
 
                 let url = directory.appendingPathComponent(table + ".csv")
                 FileManager.default.createFile(atPath: url.path, contents: nil)
@@ -44,7 +44,7 @@ extension WhoopStore {
                     header.append(c)
                     if timeColumns.contains(c) { header.append(c + "_local") }
                 }
-                handle.write((header.map(Self.csvField).joined(separator: ",") + "\n").data(using: .utf8)!)
+                handle.write((header.map(Self.dumpCsvField).joined(separator: ",") + "\n").data(using: .utf8)!)
 
                 var n = 0
                 var buffer = ""
@@ -53,12 +53,12 @@ extension WhoopStore {
                     var fields: [String] = []
                     for (i, c) in columns.enumerated() {
                         let value = row[i] as DatabaseValue
-                        fields.append(Self.render(value))
+                        fields.append(Self.dumpRender(value))
                         if timeColumns.contains(c) {
-                            fields.append(Self.localTime(value, formatter: local))
+                            fields.append(Self.dumpLocalTime(value, formatter: local))
                         }
                     }
-                    buffer += fields.map(Self.csvField).joined(separator: ",") + "\n"
+                    buffer += fields.map(Self.dumpCsvField).joined(separator: ",") + "\n"
                     n += 1
                     if buffer.utf8.count > 1_000_000 {
                         handle.write(buffer.data(using: .utf8)!)
@@ -73,7 +73,7 @@ extension WhoopStore {
         }
     }
 
-    static func looksLikeTimeColumn(_ name: String) -> Bool {
+    static func dumpLooksLikeTimeColumn(_ name: String) -> Bool {
         let n = name.lowercased()
         if ["ts", "ts_ms", "time", "timestamp", "start", "end", "date"].contains(n) { return true }
         return n.hasSuffix("_ts") || n.hasSuffix("ts_ms") || n.hasSuffix("_ms") && (n.contains("ts") || n.contains("time") || n.contains("start") || n.contains("end"))
@@ -81,7 +81,7 @@ extension WhoopStore {
             || n.hasPrefix("start") || n.hasPrefix("end")
     }
 
-    static func render(_ value: DatabaseValue) -> String {
+    static func dumpRender(_ value: DatabaseValue) -> String {
         switch value.storage {
         case .null: return ""
         case .int64(let i): return String(i)
@@ -92,7 +92,7 @@ extension WhoopStore {
     }
 
     /// Epoch seconds (1e9…1e10) or milliseconds (1e12…1e13) → local wall time to the second.
-    static func localTime(_ value: DatabaseValue, formatter: DateFormatter) -> String {
+    static func dumpLocalTime(_ value: DatabaseValue, formatter: DateFormatter) -> String {
         let raw: Double
         switch value.storage {
         case .int64(let i): raw = Double(i)
@@ -106,7 +106,7 @@ extension WhoopStore {
         return formatter.string(from: Date(timeIntervalSince1970: seconds))
     }
 
-    static func csvField(_ s: String) -> String {
+    static func dumpCsvField(_ s: String) -> String {
         guard s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
